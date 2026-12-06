@@ -1,9 +1,10 @@
 #!/bin/bash
+# Modified by ningyvu on 2026-12-06 to use the fork's scripts and report service.
 
 current_time="$(date +%Y_%m_%d_%H_%M_%S)"
 work_dir=".nodequality$current_time"
 bench_os_url="https://github.com/LloydAsp/NodeQuality/releases/download/v0.0.2/BenchOs.tar.gz"
-raw_file_prefix="https://raw.githubusercontent.com/LloydAsp/NodeQuality/refs/heads/main"
+raw_file_prefix="https://raw.githubusercontent.com/ningyvu/NodeQuality/main"
 
 if uname -m | grep -Eq 'arm|aarch64'; then
     bench_os_url="https://github.com/LloydAsp/NodeQuality/releases/download/v0.0.2/BenchOs-arm.tar.gz"
@@ -89,8 +90,8 @@ The benchmark will be performed in a temporary system, and all traces will be de
 Therefore, it has no impact on the original environment and supports almost all linux systems.
 
 Author: Lloyd@nodeseek.com
-Github: github.com/LloydAsp/NodeQuality
-Command: bash <(curl -sL https://run.NodeQuality.com)
+Fork: github.com/ningyvu/NodeQuality
+Command: bash <(curl -fsSL https://raw.githubusercontent.com/ningyvu/NodeQuality/main/NodeQuality.sh)
 EOF
     else
         cat <<'EOF'
@@ -100,8 +101,8 @@ EOF
 因此，它不会对原始环境产生任何影响，并且支持几乎所有 Linux 系统
 
 作者：Lloyd@nodeseek.com
-仓库：github.com/LloydAsp/NodeQuality
-命令：bash <(curl -sL https://run.NodeQuality.com)
+分叉仓库：github.com/ningyvu/NodeQuality
+命令：bash <(curl -fsSL https://raw.githubusercontent.com/ningyvu/NodeQuality/main/NodeQuality.sh)
 EOF
     fi
     echo -e "\033[0m"
@@ -427,14 +428,11 @@ function run_net_trace(){
     chroot_run bash <(curl -Ls https://Net.Check.Place) $opt_ipv $opt_lang -R -n -S 123 -o /result/$backroute_trace_json_filename
 }
 
-uploadAPI="https://api.nodequality.com/api/v1/record"
+uploadAPI="https://tcpquality.org/nq/api/v1/record"
 function upload_result(){
 
-    chroot_run zip -j - "/result/*" > $work_dir/result.zip
-
-    base64 $work_dir/result.zip | curl -X POST  --data-binary @- $uploadAPI
-
-    echo
+    chroot_run zip -j - "/result/*" > "$work_dir/result.zip" || return
+    base64 "$work_dir/result.zip" | curl -fsS --data-binary @- "$uploadAPI"
 }
 
 function post_cleanup(){
