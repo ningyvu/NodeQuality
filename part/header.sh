@@ -6,7 +6,7 @@ cat <<-EOF
 ########################################################################
                    https://github.com/ningyvu/NodeQuality
         报告时间：$HEADING_DATE  脚本版本：v0.0.1
-        报告服务：https://tcpquality.org
+        报告服务：https://nodequality.org
 ########################################################################
 EOF
 echo -ne "\033[0m"

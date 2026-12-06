@@ -1,7 +1,7 @@
 # NodeQuality
 在沙箱环境中运行vps测试脚本，并排版测试结果
 
-本分叉由 [LloydAsp/NodeQuality](https://github.com/LloydAsp/NodeQuality) 修改，测试结束后会输出由 TcpQuality 托管的在线报告链接。报告服务源码见 [TcpQuality-report](https://github.com/ningyvu/TcpQuality-report)。
+本分叉由 [LloydAsp/NodeQuality](https://github.com/LloydAsp/NodeQuality) 修改，测试结束后会输出 [nodequality.org](https://nodequality.org) 的在线报告链接。报告服务源码见 [TcpQuality-report](https://github.com/ningyvu/TcpQuality-report)。
 
 本项目本质上是测试工具集合的**前置加载器和结果后处理**项目。把服务器测试工作的流程给规范化自动化了。
 让测试仅仅是测试，不要留下一堆痕迹；让测试可以更舒服省心，自动排版截图。
@@ -24,7 +24,7 @@ bash <(curl -fsSL https://raw.githubusercontent.com/ningyvu/NodeQuality/main/Nod
 - 使用chroot临时切换到准系统(称为BenchOS)，无需重装系统或者安装docker/虚拟机
 - 在BenchOS内**预装好常见的程序**，使用时**进行挂载，使用后进行卸载，自动删除准系统数据**，干干净净，清清爽爽
 - 除了需要curl下载文件的命令，**不需要额外安装**任何程序到vps上
-- 测试结束后上传结果到 TcpQuality 报告服务，再清理测试环境
+- 测试结束后上传结果到 NodeQuality 报告服务，再清理测试环境
 
 ## 在线报告
 报告按基本信息、IP 质量、网络质量和回程路由分栏，保留测试输出中的文本高亮。

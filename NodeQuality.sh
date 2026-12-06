@@ -440,7 +440,7 @@ function run_net_trace(){
     chroot_run bash "$netquality_script" $opt_ipv $opt_lang -R -n -S 123 -o /result/$backroute_trace_json_filename
 }
 
-uploadAPI="https://tcpquality.org/nq/api/v1/record"
+uploadAPI="https://nodequality.org/api/v1/record"
 function upload_result(){
 
     chroot_run zip -j - "/result/*" > "$work_dir/result.zip" || return
