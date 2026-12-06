@@ -28,6 +28,8 @@ bash <(curl -fsSL https://raw.githubusercontent.com/ningyvu/NodeQuality/main/Nod
 
 ## 在线报告
 报告按基本信息、IP 质量、网络质量和回程路由分栏，保留测试输出中的文本高亮。
+普通网络质量测试的国内测速使用 TcpQuality 单线程测速，按选定的 IP 版本运行。低流量模式跳过国内测速。
+网络质量和回程路由使用 [NetQuality 分叉](https://github.com/ningyvu/NetQuality)。
 
 [上游报告示例](https://nodequality.com/r/IHfGBj2jD8OT7BqBNUbCWTWV3XRIbpMB)
 

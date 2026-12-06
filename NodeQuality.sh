@@ -5,6 +5,9 @@ current_time="$(date +%Y_%m_%d_%H_%M_%S)"
 work_dir=".nodequality$current_time"
 bench_os_url="https://github.com/LloydAsp/NodeQuality/releases/download/v0.0.2/BenchOs.tar.gz"
 raw_file_prefix="https://raw.githubusercontent.com/ningyvu/NodeQuality/main"
+tcpquality_core_url="https://raw.githubusercontent.com/ningyvu/TcpQuality/main/runTcpQuality-core.sh"
+netquality_script_url="https://raw.githubusercontent.com/ningyvu/NetQuality/main/net.sh"
+netquality_script="/tmp/nodequality-netquality.sh"
 
 if uname -m | grep -Eq 'arm|aarch64'; then
     bench_os_url="https://github.com/LloydAsp/NodeQuality/releases/download/v0.0.2/BenchOs-arm.tar.gz"
@@ -418,14 +421,56 @@ function run_ip_quality(){
     chroot_run bash <(curl -Ls https://IP.Check.Place) $opt_ipv $opt_lang -y -o /result/$ip_quality_json_filename
 }
 
+function load_netquality(){
+    local script="$work_dir/BenchOs$netquality_script"
+    if [[ ! -s "$script" ]]; then
+        curl -fsSL "$netquality_script_url" -o "$script.part" || return
+        mv "$script.part" "$script"
+    fi
+}
+
 function run_net_quality(){
     local params=""
     [[ "$run_net_quality_test" =~ ^[Ll]$ ]] && params=" -L"
-    chroot_run bash <(curl -Ls https://Net.Check.Place) $opt_ipv $opt_lang $params -y -o /result/$net_quality_json_filename
+    load_netquality || return
+    chroot_run bash "$netquality_script" $opt_ipv $opt_lang $params -S 6 -y -o /result/$net_quality_json_filename
+}
+
+function run_tcpquality_speedtest(){
+    local script="/tmp/nodequality-tcpquality-speedtest.sh"
+    local family=""
+    case "$opt_ipv" in
+        -4) family="--v4" ;;
+        -6) family="--v6" ;;
+    esac
+    curl -fsSL "$tcpquality_core_url" -o "$work_dir/BenchOs$script" || return
+    chroot_run "env TCPQUALITY_DOMESTIC_SPEEDTEST=1 bash $script --only-speedtest --no-rank-upload $family"
+}
+
+function add_domestic_speedtest(){
+    local net_log="$result_directory/$net_quality_filename"
+    local speed_log="$work_dir/tcpquality-speedtest.log"
+    local merged_log="$work_dir/net-quality-merged.log"
+    if ! run_tcpquality_speedtest >"$speed_log" 2>&1; then
+        printf '\n[!] TcpQuality 国内单线程测速未完成。\n' >>"$speed_log"
+    fi
+    cat "$speed_log"
+    awk -v speed_log="$speed_log" '
+        function show_speedtest(  line) {
+            print ""
+            while ((getline line < speed_log) > 0) print line
+            close(speed_log)
+            print ""
+        }
+        !shown && /七、国际互[连联]|7[.] Global Network/ {show_speedtest(); shown=1}
+        {print}
+        END {if (!shown) show_speedtest()}
+    ' "$net_log" >"$merged_log" && mv "$merged_log" "$net_log"
 }
 
 function run_net_trace(){
-    chroot_run bash <(curl -Ls https://Net.Check.Place) $opt_ipv $opt_lang -R -n -S 123 -o /result/$backroute_trace_json_filename
+    load_netquality || return
+    chroot_run bash "$netquality_script" $opt_ipv $opt_lang -R -n -S 123 -o /result/$backroute_trace_json_filename
 }
 
 uploadAPI="https://tcpquality.org/nq/api/v1/record"
@@ -523,6 +568,7 @@ function main(){
     if [[ "$run_net_quality_test" =~ ^[YyLl]$ ]]; then
         _green_bold "$(L run_nq)"
         run_net_quality | tee $result_directory/$net_quality_filename
+        [[ ! "$run_net_quality_test" =~ ^[Yy]$ ]] || add_domestic_speedtest
     fi
 
     if [[ "$run_net_trace_test" =~ ^[Yy]$ ]]; then
