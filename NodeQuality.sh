@@ -416,86 +416,8 @@ function run_HardwareQuality(){
 }
 
 
-# This function runs inside IPQuality and uses its report fields and progress display.
-function MediaUnlockTest_Reddit(){
-    local temp_info="$Font_Cyan$Font_B${sinfo[media]}${Font_I}Reddit $Font_Suffix"
-    ((ibar_step+=3))
-    show_progress_bar "$temp_info" $((40-7-${sinfo[lmedia]})) &
-    bar_pid=$!
-    disown "$bar_pid"
-    trap "kill_progress_bar" RETURN
-
-    local response html http_code redirect curl_status=0 status=bad
-    local unknown=" $Back_Yellow$Font_White N/A $Font_Suffix "
-    local verification='Verify'
-    local challenge="name=[\"']js_challenge|/cdn-cgi/challenge-platform/|<title>Just a moment"
-    local homepage='<shreddit-(feed|post)([[:space:]]|>)'
-    local login_redirect='^https://www\.reddit\.com/(login|account/login|challenge)([/?#]|$)'
-    reddit=()
-    reddit[uregion]="${smedia[nodata]}"
-    reddit[utype]="${smedia[nodata]}"
-
-    response=$(curl -q $useNIC $usePROXY -"$1" -s --compressed -A 'NodeQuality/1.0' \
-        --connect-timeout 4 --max-time 10 --write-out '\n%{http_code} %{redirect_url}' \
-        https://www.reddit.com/) || curl_status=$?
-    if ((curl_status == 0)); then
-        read -r http_code redirect <<<"${response##*$'\n'}"
-        html=${response%$'\n'*}
-        case "$http_code" in
-            403|429) status=no ;;
-            200)
-                status=unknown
-                if grep -Fqi 'blocked by network security' <<<"$html"; then
-                    status=no
-                elif grep -Eqi "$challenge" <<<"$html"; then
-                    status=verify
-                elif grep -Eqi "$homepage" <<<"$html"; then
-                    status=yes
-                fi
-                ;;
-            3??)
-                status=unknown
-                [[ "$redirect" =~ $login_redirect ]] && status=no
-                ;;
-        esac
-    elif [[ "$1" == 6 && "$curl_status" == 6 ]]; then
-        status=unknown
-    fi
-    if [[ "$status" == verify ]]; then
-        [[ "$YY" == cn ]] && verification='需验证'
-        reddit[ustatus]=" $Back_Yellow$Font_White$verification$Font_Suffix "
-    else
-        reddit[ustatus]="${smedia[$status]:-$unknown}"
-    fi
-}
-
 function run_ip_quality(){
-    local upstream="$work_dir/ipquality-upstream.sh"
-    local script="/tmp/nodequality-ipquality.sh"
-    local replacement="$work_dir/ipquality-reddit.sh"
-    curl -fsSL https://IP.Check.Place -o "$upstream" || return
-    declare -f MediaUnlockTest_Reddit > "$replacement" || return
-
-    # Check the replacement boundary before running the downloaded script.
-    if ! awk -v replacement="$replacement" '
-        /^function MediaUnlockTest_Reddit\(\)[[:space:]]*\{/ {
-            if (++matches != 1) exit 1
-            while ((getline line < replacement) > 0) print line
-            if (close(replacement) != 0) exit 1
-            replacing = 1
-            next
-        }
-        replacing && /^function [[:alnum:]_]+\(\)[[:space:]]*\{/ {
-            if ($0 !~ /^function OpenAITest\(/) exit 1
-            replacing = 0
-        }
-        !replacing { print }
-        END { if (matches != 1 || replacing) exit 1 }
-    ' "$upstream" > "$work_dir/BenchOs$script" || ! bash -n "$work_dir/BenchOs$script"; then
-        echo 'NodeQuality: unable to apply the Reddit check to IPQuality.' >&2
-        return 1
-    fi
-    chroot_run bash "$script" $opt_ipv $opt_lang -y -o /result/$ip_quality_json_filename
+    chroot_run bash <(curl -Ls https://IP.Check.Place) $opt_ipv $opt_lang -y -o /result/$ip_quality_json_filename
 }
 
 function load_netquality(){
