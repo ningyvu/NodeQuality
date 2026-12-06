@@ -1,7 +1,7 @@
 # NodeQuality
 在沙箱环境中运行vps测试脚本，并排版测试结果
 
-本分叉由 [LloydAsp/NodeQuality](https://github.com/LloydAsp/NodeQuality) 修改，测试结束后会输出 [nodequality.org](https://nodequality.org) 的在线报告链接。报告服务源码见 [TcpQuality-report](https://github.com/ningyvu/TcpQuality-report)。
+本分叉由 [LloydAsp/NodeQuality](https://github.com/LloydAsp/NodeQuality) 修改，测试结束后会输出 [nodequality.org](https://nodequality.org) 的在线报告链接。报告服务源码整理代码后开源。
 
 本项目本质上是测试工具集合的**前置加载器和结果后处理**项目。把服务器测试工作的流程给规范化自动化了。
 让测试仅仅是测试，不要留下一堆痕迹；让测试可以更舒服省心，自动排版截图。
