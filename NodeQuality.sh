@@ -46,6 +46,7 @@ LANG[en.run_hq]="Running Hardware Quality Test..."
 LANG[en.run_iq]="Running IP Quality Test..."
 LANG[en.run_nq]="Running Network Quality Test..."
 LANG[en.run_bt]="Running Backroute Trace..."
+LANG[en.report_link]="Report Link: "
 LANG[en.cleanup_after]="Clean Up after Installation"
 # ===== Chinese =====
 LANG[cn.err01]="错误：work_dir不包含'nodequality'！"
@@ -64,6 +65,7 @@ LANG[cn.run_hq]="正在运行硬件质量测试..."
 LANG[cn.run_iq]="正在运行 IP 质量测试..."
 LANG[cn.run_nq]="正在运行网络质量测试..."
 LANG[cn.run_bt]="正在运行回程路由追踪..."
+LANG[cn.report_link]="报告链接："
 LANG[cn.cleanup_after]="安装后清理"
 
 function L(){
@@ -442,9 +444,11 @@ function run_net_trace(){
 
 uploadAPI="https://nodequality.org/api/v1/record"
 function upload_result(){
-
+    local report_url
     chroot_run zip -j - "/result/*" > "$work_dir/result.zip" || return
-    base64 "$work_dir/result.zip" | curl -fsS --data-binary @- "$uploadAPI"
+    report_url=$(base64 "$work_dir/result.zip" | curl -fsS --data-binary @- "$uploadAPI") || return
+    [[ -n "$report_url" ]] || return 1
+    printf '\n%s%s\n\n' "$(L report_link)" "$report_url"
 }
 
 function post_cleanup(){
