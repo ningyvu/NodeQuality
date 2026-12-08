@@ -5,6 +5,8 @@ current_time="$(date +%Y_%m_%d_%H_%M_%S)"
 work_dir=".nodequality$current_time"
 bench_os_url="https://github.com/LloydAsp/NodeQuality/releases/download/v0.0.2/BenchOs.tar.gz"
 raw_file_prefix="https://raw.githubusercontent.com/ningyvu/NodeQuality/main"
+ipquality_script_url="https://raw.githubusercontent.com/ningyvu/IPQuality/main/ip.sh"
+ipquality_script="/tmp/nodequality-ipquality.sh"
 netquality_script_url="https://raw.githubusercontent.com/ningyvu/NetQuality/main/net.sh"
 netquality_script="/tmp/nodequality-netquality.sh"
 
@@ -418,8 +420,17 @@ function run_HardwareQuality(){
 }
 
 
+function load_ipquality(){
+    local script="$work_dir/BenchOs$ipquality_script"
+    if [[ ! -s "$script" ]]; then
+        curl -fsSL "$ipquality_script_url" -o "$script.part" || return
+        mv "$script.part" "$script"
+    fi
+}
+
 function run_ip_quality(){
-    chroot_run bash <(curl -Ls https://IP.Check.Place) $opt_ipv $opt_lang -y -o /result/$ip_quality_json_filename
+    load_ipquality || return
+    chroot_run bash "$ipquality_script" $opt_ipv $opt_lang -y -o /result/$ip_quality_json_filename
 }
 
 function load_netquality(){
