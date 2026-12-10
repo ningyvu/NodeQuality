@@ -466,7 +466,7 @@ function post_cleanup(){
     chroot_run umount -R /dev &> /dev/null
     clear_mount
 
-    post_check_mount
+    post_check_mount || return 1
 
     rm -rf $work_dir/BenchOs
 
@@ -474,22 +474,22 @@ function post_cleanup(){
         rm -rf "${work_dir}"/
     else
         echo "$(L err01)"
-        exit 1
+        return 1
     fi
-
-    exit 1
 }
 
 function sig_cleanup(){
+    local status="${1:-$?}"
     trap '' INT TERM SIGHUP EXIT
     _green_bold "$(L cleanup)"
-    post_cleanup
+    post_cleanup || status=1
+    exit "$status"
 }
 
 function post_check_mount(){
-    if mount | grep nodequality$current_time ; then
-        echo "$(L clean_fail)" | tee $work_dir/error.log >&2
-        exit
+    if mount | grep "nodequality$current_time" ; then
+        echo "$(L clean_fail)" | tee "$work_dir/error.log" >&2
+        return 1
     fi
 }
 
@@ -516,7 +516,10 @@ function ask_question(){
 }
 
 function main(){
-    trap 'sig_cleanup' INT TERM SIGHUP EXIT
+    trap 'sig_cleanup 130' INT
+    trap 'sig_cleanup 143' TERM
+    trap 'sig_cleanup 129' SIGHUP
+    trap 'sig_cleanup' EXIT
 
     start_ascii
 
@@ -558,8 +561,11 @@ function main(){
     fi
 
     upload_result
+    local status=$?
+    trap '' INT TERM SIGHUP EXIT
     _green_bold "$(L cleanup_after)"
-    post_cleanup
+    post_cleanup || status=1
+    exit "$status"
 }
 
 get_opts "$@"
