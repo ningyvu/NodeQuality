@@ -5,6 +5,8 @@ current_time="$(date +%Y_%m_%d_%H_%M_%S)"
 work_dir=".nodequality$current_time"
 bench_os_url="https://github.com/LloydAsp/NodeQuality/releases/download/v0.0.2/BenchOs.tar.gz"
 raw_file_prefix="https://raw.githubusercontent.com/ningyvu/NodeQuality/main"
+hardwarequality_script_url="https://raw.githubusercontent.com/ningyvu/HardwareQuality/main/hardware.sh"
+hardwarequality_script="/tmp/nodequality-hardwarequality.sh"
 ipquality_script_url="https://raw.githubusercontent.com/ningyvu/IPQuality/main/ip.sh"
 ipquality_script="/tmp/nodequality-ipquality.sh"
 netquality_script_url="https://raw.githubusercontent.com/ningyvu/NetQuality/main/net.sh"
@@ -409,14 +411,22 @@ function pre_fetch_info(){
 }
 ############ 以上内容为HQ预处理部分 ############
 
+function load_hardwarequality(){
+    local script="$work_dir/BenchOs$hardwarequality_script"
+    if [[ ! -s "$script" ]]; then
+        curl -fsSL "$hardwarequality_script_url" -o "$script.part" || return
+        mv "$script.part" "$script"
+    fi
+}
+
 function run_HardwareQuality(){
     local params=""
     [[ "$run_hardware_quality_test" =~ ^[Ff]$ ]] && params=" -F"
     [[ "$run_hardware_quality_test" =~ ^[Vv]$ ]] && params=" -V"
+    load_hardwarequality || return
     pre_fetch_info # HQ预处理
     payload=$(declare -p osinfo meminfo diskinfo) # HQ预处理
-    curl -Ls https://Hardware.Check.Place | chroot_run "env NQENV=$(printf '%q' "$payload") bash -s -- $opt_lang $params -y -o /result/$hardware_quality_json_filename" # HQ预处理
-    # 原始语句为：chroot_run bash <(curl -Ls https://Hardware.Check.Place) $opt_lang -y -o /result/$hardware_quality_json_filename
+    chroot_run "env NQENV=$(printf '%q' "$payload") bash $hardwarequality_script $opt_lang $params -y -o /result/$hardware_quality_json_filename" # HQ预处理
 }
 
 
