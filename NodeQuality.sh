@@ -237,7 +237,11 @@ function load_part(){
 }
 
 function load_3rd_program(){
-    chroot_run wget https://github.com/nxtrace/NTrace-core/releases/download/v1.3.7/nexttrace_linux_amd64 -qO /usr/local/bin/nexttrace
+    local nt_arch="amd64"
+    if uname -m | grep -Eq 'arm|aarch64'; then
+        nt_arch="arm64"
+    fi
+    chroot_run wget "https://github.com/nxtrace/NTrace-core/releases/download/v1.7.7/nexttrace_linux_${nt_arch}" -qO /usr/local/bin/nexttrace
     chroot_run chmod u+x /usr/local/bin/nexttrace
 }
 
