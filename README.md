@@ -1,45 +1,39 @@
 # NodeQuality
-在沙箱环境中运行vps测试脚本，并排版测试结果
 
-本分叉由 [LloydAsp/NodeQuality](https://github.com/LloydAsp/NodeQuality) 修改，测试结束后会输出 [nodequality.org](https://nodequality.org) 的在线报告链接。报告服务源码整理代码后开源。
+在轻量级 chroot 沙箱（BenchOS）中运行 VPS 综合体检脚本，自动汇总结果并生成 [nodequality.org](https://nodequality.org) 在线报告。
 
-本项目本质上是测试工具集合的**前置加载器和结果后处理**项目。把服务器测试工作的流程给规范化自动化了。
-让测试仅仅是测试，不要留下一堆痕迹；让测试可以更舒服省心，自动排版截图。
+本仓库基于 [LloydAsp/NodeQuality](https://github.com/LloydAsp/NodeQuality) 维护修改，配套报告与 API 服务源码开源在 [ningyvu/TcpQuality-report](https://github.com/ningyvu/TcpQuality-report)。
 
-## 特性总结
+## 使用方法
 
-- 全面**拥抱 [xykt](https://github.com/xykt) 脚本方案**，补充其他测试信息，减少重复测试
-- 切换到一个专用的临时**准系统**内测试，测完自动清理，极致的干净，做到**无痕测试**
-- 支持在线查看带终端配色的测试结果，并复制为文本或 NodeSeek 原生格式
-
-使用命令为：
-```
+```bash
 bash <(curl -fsSL https://raw.githubusercontent.com/ningyvu/NodeQuality/main/NodeQuality.sh)
 ```
-## 沙箱隔离，无痕测试
-测试脚本往往需要加载很多软件和工具，符合**把各种专用工具串起来解决问题的linux哲学**。 为了减少测试过程中安装的软件和产生的临时文件占用空间，将所有测试放在**BenchOS**内。 chroot特别适合作为测试脚本的沙箱工具，因为其**不用额外安装、极致的轻量、只有文件隔离而没有网络和内存隔离**。
 
-具体的沙箱化方案：
-- 使用一个debian系统的rootfs作为测试的准系统
-- 使用chroot临时切换到准系统(称为BenchOS)，无需重装系统或者安装docker/虚拟机
-- 在BenchOS内**预装好常见的程序**，使用时**进行挂载，使用后进行卸载，自动删除准系统数据**，干干净净，清清爽爽
-- 除了需要curl下载文件的命令，**不需要额外安装**任何程序到vps上
-- 测试结束后上传结果到 NodeQuality 报告服务，再清理测试环境
+常用参数：
+- `-4` / `-6`：仅测试 IPv4 / 仅测试 IPv6
+- `-E`：英文输出
+- `-d <dir>`：指定临时工作目录
 
-## 在线报告
-报告按基本信息、IP 质量、网络质量和回程路由分栏，保留测试输出中的文本高亮。
-普通网络质量测试的国内测速使用 TcpQuality 单线程测速，按选定的 IP 版本运行。低流量模式跳过国内测速。
-硬件质量使用 [HardwareQuality 分叉](https://github.com/ningyvu/HardwareQuality)，IP 质量使用 [IPQuality 分叉](https://github.com/ningyvu/IPQuality)，网络质量和回程路由使用 [NetQuality 分叉](https://github.com/ningyvu/NetQuality)。
+## 特性与分叉说明
 
-[上游报告示例](https://nodequality.com/r/IHfGBj2jD8OT7BqBNUbCWTWV3XRIbpMB)
+- **沙箱隔离，无痕测试**：在临时 Debian rootfs（BenchOS）内通过 `chroot` 运行所有依赖与测试，结束后自动卸载挂载点并清理临时目录，不污染宿主机环境。
+- **宿主机信息透传**：在进入 BenchOS 前预先采集宿主机发行版、虚拟化/容器环境、进程与服务数、区域设置与时区、磁盘总量及 RAID 信息并通过 `NQENV` 传入，避免读取到 BenchOS 容器内默认值。
+- **全自建组件与接口**（AGPL-3.0 协议分叉，无赞助商广告与第三方上报）：
+  - 硬件质量：[ningyvu/HardwareQuality](https://github.com/ningyvu/HardwareQuality)
+  - IP 质量：[ningyvu/IPQuality](https://github.com/ningyvu/IPQuality)（基础 GeoIP 与风控库接入自建 `nodequality.org/api/v1/ipinfo`）
+  - 网络质量与回程路由：[ningyvu/NetQuality](https://github.com/ningyvu/NetQuality)（国内单线程测速接入 [ningyvu/TcpQuality](https://github.com/ningyvu/TcpQuality)，回程使用 `NextTrace v1.7.7`，自动适配 `amd64`/`arm64`）
+- **在线报告与导出**：上传至 [nodequality.org](https://nodequality.org)，按「全部 / 基本信息 / IP 质量 / 网络质量 / 回程路由」分栏展示，支持终端原色渲染、纯文本复制、SVG 导出及 NodeSeek 原生格式复制。
 
-## “拼好脚本”，减少重复测试
+## 沙箱化流程
 
-目前方案是选取了**Yabs + IP质量 + 网络质量 + 融合怪的部分功能**，重新整合后的脚本。这种组合兼顾信息的全面性和直观性。
+1. 拉取对应架构的 BenchOS 最小 Debian rootfs，挂载 `/proc`、`/sys`、`/dev` 并同步 DNS 配置。
+2. 在宿主机预采集系统与磁盘元数据，安装 `NextTrace` 后依次运行硬件、IP、网络质量及三网回程检测。
+3. 打包结果上传至 `https://nodequality.org/api/v1/record` 获取报告链接，最后卸载挂载并彻底删除临时目录。
 
 ## 致谢
-特别感谢[xykt](https://github.com/xykt)，本项目归根到底是**以xy脚本为核心的封装和后处理**；项目名也来自于xykt。
 
-感谢[融合怪脚本](https://github.com/spiritLHLS/ecs)，为了保证可比性，sysbench部分采用了融合怪的脚本片段
-
-感谢[16图床](https://111666.best/)提供的图片数据储存支持和上传接口对接协助
+- 感谢上游项目 [LloydAsp/NodeQuality](https://github.com/LloydAsp/NodeQuality) 提供的 BenchOS 沙箱测试框架与设计思路。
+- 感谢 [xykt](https://github.com/xykt) 原先在 AGPL-3.0 协议下开源的 `HardwareQuality` / `IPQuality` / `NetQuality` 脚本基础（本套分叉均基于变更协议前的 AGPL-3.0 版本独立维护）。
+- 感谢 [NextTrace](https://github.com/nxtrace/NTrace-core) 项目组提供的回程路由追踪工具与 API。
+- 感谢 [融合怪脚本 (spiritLHLS/ecs)](https://github.com/spiritLHLS/ecs) 提供的相关基准参考。
