@@ -250,10 +250,7 @@ function run_header(){
 }
 
 function detect_virt() {
-    if [[ -f /run/systemd/container ]]; then
-        cat /run/systemd/container
-        return
-    fi
+    local dv_sdv _pn
     if [[ -f /.dockerenv ]]; then
         echo docker
         return
@@ -262,15 +259,48 @@ function detect_virt() {
         echo podman
         return
     fi
+    if [[ -f /run/systemd/container ]]; then
+        cat /run/systemd/container
+        return
+    fi
+    if command -v systemd-detect-virt >/dev/null 2>&1; then
+        dv_sdv="$(systemd-detect-virt 2>/dev/null)"
+        case "$dv_sdv" in
+            none|"") ;;
+            *) echo "$dv_sdv"; return ;;
+        esac
+    fi
+    if [[ -r /proc/1/environ ]]; then
+        case "$(tr '\0' '\n' </proc/1/environ 2>/dev/null)" in
+            *container=lxc*) echo lxc; return ;;
+            *container=lxd*) echo lxd; return ;;
+            *container=systemd-nspawn*) echo systemd-nspawn; return ;;
+        esac
+    fi
     if grep -qa 'lxc' /proc/1/cgroup 2>/dev/null; then
         echo lxc
         return
     fi
-    if grep -qa 'hypervisor' /proc/cpuinfo 2>/dev/null; then
+    if grep -qw 'hypervisor' /proc/cpuinfo 2>/dev/null; then
+        if [[ -r /sys/devices/virtual/dmi/id/product_name ]]; then
+            _pn="$(cat /sys/devices/virtual/dmi/id/product_name 2>/dev/null)"
+            case "$_pn" in
+                *VMware*) echo vmware; return ;;
+                *VirtualBox*) echo oracle; return ;;
+                *Parallels*) echo parallels; return ;;
+                *HVM*domU*|*Xen*) echo xen; return ;;
+                *Amazon*EC2*) echo amazon; return ;;
+                *Google*Compute*Engine*) echo google; return ;;
+                *KVM*|*Standard\ PC*|*Q35*|*i440FX*) echo kvm; return ;;
+                *Microsoft*|*Virtual\ Machine*) echo microsoft; return ;;
+                *BHYVE*) echo bhve; return ;;
+                *Bochs*) echo bochs; return ;;
+            esac
+        fi
         echo kvm
         return
     fi
-    echo none
+    echo physical-machine
 }
 
 ############ 以下内容为HQ预处理部分 ############
@@ -342,9 +372,22 @@ function get_md_mount(){
 function pre_fetch_info(){
     local virt_type="$(detect_virt)"
     declare -gA osinfo
+    osinfo[virt]="$virt_type"
+    if [[ -r /etc/os-release ]]; then
+        osinfo[os]="$(grep '^PRETTY_NAME=' /etc/os-release 2>/dev/null | head -n1 | cut -d= -f2- | tr -d '"')"
+        if [[ -z "${osinfo[os]}" ]]; then
+            local _os_name _os_ver
+            _os_name="$(grep '^NAME=' /etc/os-release 2>/dev/null | head -n1 | cut -d= -f2- | tr -d '"')"
+            _os_ver="$(grep '^VERSION_ID=' /etc/os-release 2>/dev/null | head -n1 | cut -d= -f2- | tr -d '"')"
+            osinfo[os]="${_os_name}${_os_ver:+ $_os_ver}"
+        fi
+    elif [[ -r /etc/redhat-release ]]; then
+        osinfo[os]="$(cat /etc/redhat-release 2>/dev/null)"
+    fi
     osinfo[proc]=$(ps -e 2>/dev/null | wc -l | tr -d ' ')
+    local tmpuc=""
     if command -v loginctl >/dev/null 2>&1; then
-        tmpuc="$(loginctl list-users 2>/dev/null | tail -n +2 | wc -l | tr -d ' ')"
+        tmpuc="$(loginctl list-users --no-legend 2>/dev/null | awk 'NF{c++} END{print c+0}')"
         [[ "$tmpuc" -gt 0 ]] && osinfo[user]="$tmpuc"
     elif [[ "$(uname -s)" == "Darwin" ]]; then
         tmpuc="$(stat -f '%Su' /dev/console 2>/dev/null | wc -l | tr -d ' ')"
@@ -353,7 +396,7 @@ function pre_fetch_info(){
         tmpuc="$(who 2>/dev/null | wc -l | tr -d ' ')"
         [[ "$tmpuc" -gt 0 ]] && osinfo[user]="$tmpuc"
     fi
-    if [[ "${virt_type}" =~ ^(docker|podman|lxc|container)$ ]] && [[ "$(ps -p 1 -o comm= 2>/dev/null)" != "systemd" ]]; then
+    if [[ "${virt_type}" =~ ^(docker|podman|lxc|lxd|systemd-nspawn|container)$ ]] && [[ "$(ps -p 1 -o comm= 2>/dev/null)" != "systemd" ]]; then
         osinfo[svcr]=""
         osinfo[svct]=""
     elif command -v systemctl >/dev/null 2>&1; then
@@ -366,6 +409,42 @@ function pre_fetch_info(){
         osinfo[svcr]=$(launchctl list 2>/dev/null | tail -n +2 | wc -l | tr -d ' ')
         osinfo[svct]="${osinfo[svcr]}"
     fi
+    local osloc=""
+    if command -v localectl >/dev/null 2>&1; then
+        osloc="$(timeout 2 localectl status 2>/dev/null | awk -F= '/System Locale/ {print $2}' | head -n1)"
+    fi
+    if [[ -z "$osloc" && -r /etc/locale.conf ]]; then
+        osloc="$(grep -E '^(LANG|LC_CTYPE)=' /etc/locale.conf 2>/dev/null | head -n1 | cut -d= -f2)"
+    fi
+    if [[ -z "$osloc" && -r /etc/default/locale ]]; then
+        osloc="$(grep -E '^(LANG|LC_CTYPE)=' /etc/default/locale 2>/dev/null | head -n1 | cut -d= -f2)"
+    fi
+    if [[ -z "$osloc" ]]; then
+        osloc="$(locale 2>/dev/null | awk -F= '/^LANG=/ {print $2}')"
+    fi
+    osloc="${osloc%\"}"
+    osloc="${osloc#\"}"
+    if [[ -z "$osloc" || "$osloc" == "C" || "$osloc" == "POSIX" ]]; then
+        osinfo[lang]="C"
+        osinfo[charset]="UTF-8"
+    else
+        osinfo[lang]="${osloc%%.*}"
+        osinfo[charset]="${osloc#*.}"
+        [[ "${osinfo[charset]}" == "$osloc" ]] && osinfo[charset]="UTF-8"
+    fi
+    osinfo[tz]=""
+    if command -v timedatectl >/dev/null 2>&1; then
+        local tmptz="$(timeout 2 timedatectl show -p Timezone --value 2>/dev/null)"
+        [[ -n "$tmptz" ]] && osinfo[tz]="$tmptz "
+    fi
+    if [[ -z "${osinfo[tz]}" && -r /etc/timezone ]]; then
+        osinfo[tz]="$(tr -d '\r\n' </etc/timezone) "
+    fi
+    if [[ -z "${osinfo[tz]}" && -L /etc/localtime ]]; then
+        osinfo[tz]="$(readlink -f /etc/localtime 2>/dev/null | sed 's|.*/zoneinfo/||') "
+    fi
+    osinfo[tz_abbr]="$(date +%Z 2>/dev/null)"
+    osinfo[tz_offset]="$(date +%z 2>/dev/null)"
     declare -gA meminfo
     case "${virt_type}" in
         kvm)
@@ -385,6 +464,33 @@ function pre_fetch_info(){
             ;;
     esac
     declare -gA diskinfo
+    local _df_total _df_used _df_avail _df_pused _df_pavail
+    read -r _df_total _df_used _df_avail _df_pused _df_pavail < <(df -B1 -P 2>/dev/null | awk '
+        BEGIN {
+            skip["tmpfs"]; skip["devtmpfs"]; skip["udev"]; skip["overlay"]; skip["shm"]
+            skip["cgroup"]; skip["cgroup2"]; skip["proc"]; skip["sysfs"]; skip["debugfs"]
+            skip["tracefs"]; skip["securityfs"]; skip["pstore"]; skip["autofs"]; skip["mqueue"]
+            skip["hugetlbfs"]; skip["configfs"]; skip["rpc_pipefs"]; skip["binfmt_misc"]
+        }
+        NR > 1 {
+            fs = $1
+            if (fs in skip || fs ~ /^fuse\./) next
+            if (!(fs in seen)) {
+                seen[fs] = 1
+                T += ($2 + 0); U += ($3 + 0); A += ($4 + 0)
+            }
+        }
+        END {
+            if (T > 0) printf "%.0f %.0f %.0f %d %d\n", T, U, A, int(U*100/T), int(A*100/T)
+        }
+    ')
+    if [[ -n "$_df_total" && "$_df_total" -gt 0 ]]; then
+        diskinfo[total]="$_df_total"
+        diskinfo[used]="$_df_used"
+        diskinfo[avail]="$_df_avail"
+        diskinfo[p_used]="$_df_pused"
+        diskinfo[p_avail]="$_df_pavail"
+    fi
     local ridx=0
     if [[ -r /proc/mdstat ]]; then
         while read -r line; do
